@@ -1,7 +1,7 @@
 // Caches the app so it opens with no connection. Bump VERSION when files change.
-const VERSION = 'hw-v3';
+const VERSION = 'hw-v4';
 const FILES = ['./', './index.html', './manifest.webmanifest',
-  './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'];
+  './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/icon-1024.png', './icons/maskable-1024.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
