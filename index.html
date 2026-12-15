@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Hand warmer</title>
-<meta name="claude:search" content="A phone hand warmer that heats the phone by running its processor and graphics chip at full load. Pick Gentle, Warm or Max, set an auto-off time and tap Start Warming; a glowing ember in a dark hearth shows the work, with meters for processor and graphics load. Styled like an iPhone app, in light and dark.">
+<meta name="claude:search" content="A phone hand warmer that heats the phone by running its processor and graphics chip at full load. Pick Gentle, Warm or Max, optionally a Quick Start burst at Max, set an auto-off time and tap Start Warming; a detailed fire of glowing coals, flames and sparks in a brick firebox shows the work, with meters for processor and graphics load. Styled like an iPhone app, in light and dark.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -52,7 +52,7 @@ h1{font:700 2.125rem/1.2 var(--font);margin:.5rem 0 0;letter-spacing:.01em}
 /* hearth: the one signature element */
 #hearth{position:relative;background:var(--hearth);border-radius:28px;aspect-ratio:1/1;max-height:52vh;width:100%;margin-inline:auto;overflow:hidden}
 #gl{position:absolute;inset:0;width:100%;height:100%}
-#read{position:absolute;left:0;right:0;bottom:0;padding:1.25rem 1.4rem;color:var(--hearth-ink);pointer-events:none;text-shadow:0 1px 14px rgba(0,0,0,.55)}
+#read{position:absolute;left:0;right:0;top:0;padding:1.25rem 1.4rem;color:var(--hearth-ink);pointer-events:none;text-shadow:0 1px 14px rgba(0,0,0,.55)}
 #clock{font:700 clamp(2.75rem,13vw,4rem)/1 var(--round);font-variant-numeric:tabular-nums}
 #state{font:600 .9375rem/1.3 var(--font);margin-top:.4rem}
 
@@ -92,7 +92,11 @@ details li{margin:.45rem 0}
 #go:active{transform:scale(.98);opacity:.85}
 #go.on{background:var(--track);color:var(--accent-text)}
 .sec{width:100%;min-height:44px;border:0;border-radius:12px;background:var(--track);color:var(--accent-text);font:600 1.0625rem/1 var(--font);cursor:pointer}
-button:focus-visible,summary:focus-visible{outline:3px solid var(--accent-text);outline-offset:2px}
+label.row{cursor:pointer}
+.sw{appearance:none;-webkit-appearance:none;margin:0;flex:none;width:51px;height:31px;border-radius:999px;background:var(--track);position:relative;cursor:pointer;transition:background .2s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.25);transition:transform .2s}
+.sw:checked{background:var(--accent-fill)}.sw:checked::after{transform:translateX(20px)}
+.sw:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--accent-text);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -124,6 +128,7 @@ button:focus-visible,summary:focus-visible{outline:3px solid var(--accent-text);
           <button id="lvl-max" data-v="max">Max</button>
         </div>
       </div>
+      <label class="row" for="boost"><span>Quick Start</span><input type="checkbox" role="switch" id="boost" class="sw"></label>
     </div>
     <p class="foot" id="lvlNote"></p>
   </section>
@@ -153,6 +158,7 @@ button:focus-visible,summary:focus-visible{outline:3px solid var(--accent-text);
     <summary>Tips for More Heat</summary>
     <ul>
       <li>If the screen dims and locks, set Auto-Lock to Never in Settings › Display &amp; Brightness while you use this.</li>
+      <li>Cup the phone in both hands, or hold it inside a pocket or glove: trapping the heat warms your hands far faster than holding it out in the cold air.</li>
       <li>Take the case off and turn the brightness up. Hold the upper back of the phone, where the chip sits.</li>
       <li>When the phone gets hot it slows itself down, so warmth levels off at a safe temperature instead of climbing.</li>
       <li>Don't run it while charging. Stop if the back ever bulges or the phone shows a temperature warning: worn batteries can swell.</li>
@@ -166,12 +172,12 @@ button:focus-visible,summary:focus-visible{outline:3px solid var(--accent-text);
 {
 const LV={
   gentle:{cores:.5,duty:.6,gpu:0,note:'Half the processor, in bursts. Barely warm, easy on the phone.'},
-  warm:{cores:-1,duty:1,gpu:.5,note:'All processor cores but one, plus half the graphics load.'},
-  max:{cores:0,duty:1,gpu:1,note:'Every processor core and the graphics chip, flat out.'}
+  warm:{cores:-1,duty:1,gpu:0,note:'All processor cores but one. The graphics chip rests.'},
+  max:{cores:0,duty:1,gpu:1,note:'Every processor core, and the graphics chip pushed as hard as it can go while the ember stays smooth.'}
 };
 const CORES=Math.max(1,navigator.hardwareConcurrency||4);
-let level='warm',mins=20;
-try{const s=JSON.parse(localStorage.getItem('hw')||'{}');if(LV[s.level])level=s.level;if([0,10,20,30].includes(s.mins))mins=s.mins}catch(e){}
+let level='warm',mins=20,boost=true,cur='warm';const BOOST=120000;
+try{const s=JSON.parse(localStorage.getItem('hw')||'{}');if(LV[s.level])level=s.level;if([0,10,20,30].includes(s.mins))mins=s.mins;if(typeof s.boost==='boolean')boost=s.boost}catch(e){}
 
 const $=id=>document.getElementById(id);
 const clock=$('clock'),state=$('state'),go=$('go');
@@ -179,8 +185,9 @@ const clock=$('clock'),state=$('state'),go=$('go');
 function paint(){
   for(const b of $('lvl').children)b.setAttribute('aria-pressed',b.dataset.v===level);
   for(const b of $('tm').children)b.setAttribute('aria-pressed',+b.dataset.v===mins);
-  $('lvlNote').textContent=LV[level].note;
-  try{localStorage.setItem('hw',JSON.stringify({level,mins}))}catch(e){}
+  $('boost').checked=boost;
+  $('lvlNote').textContent=LV[level].note+(level==='max'?'':boost?' Quick Start runs at Max for the first 2 minutes to warm up fast, then switches to '+level[0].toUpperCase()+level.slice(1)+'.':'');
+  try{localStorage.setItem('hw',JSON.stringify({level,mins,boost}))}catch(e){}
 }
 
 /* ---------- processor: one busy worker per core ---------- */
@@ -201,9 +208,10 @@ function loop(){
 }`;
 const url=URL.createObjectURL(new Blob([WORK],{type:'text/javascript'}));
 let workers=[];
+function pick(){const want=running&&boost&&Date.now()-t0<BOOST?'max':level;if(want!==cur){cur=want;hold=0;backAt=0;iters=0;if(running)startCPU()}}
 function startCPU(){
   stopCPU();
-  const L=LV[level];
+  const L=LV[cur];
   const n=L.cores>0&&L.cores<1?Math.ceil(CORES*L.cores):Math.max(1,CORES+L.cores);
   for(let i=0;i<n;i++){
     try{const w=new Worker(url);w.postMessage({cmd:'go',duty:L.duty});workers.push(w)}catch(e){}
@@ -217,25 +225,91 @@ const gl=cv.getContext('webgl',{premultipliedAlpha:true,antialias:false,powerPre
 const VS='attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 const FS=`precision highp float;uniform vec2 r;uniform float t,h;uniform int n;
 float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+vec2 h2(vec2 p){return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453);}
 float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+1.),f.x),f.y);}
 float fb(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*ns(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return v;}
+vec3 fire(float k){k=max(k,0.);return vec3(1.6*k,1.05*k*k,.55*k*k*k);}
 void main(){
- vec2 uv=(gl_FragCoord.xy*2.-r)/min(r.x,r.y)*1.3;uv.y-=.3;
- float d=length(uv);
- vec2 q=uv*1.7;q.y-=t*.3;
- float f=fb(q+fb(q*1.3+vec2(0.,t*.25)));
- float b=0.;vec2 p=uv*3.;
- for(int i=0;i<2048;i++){if(i>=n)break;p=vec2(sin(p.y*1.1+t),cos(p.x*.9-t))*1.01+uv*.003;b+=dot(p,p);}
- float core=1.-smoothstep(0.,1.,d);
- float k=clamp(core*(.5+.7*f)*(.3+.75*h)+b*1e-9,0.,1.);
- vec3 c=mix(vec3(.09,.03,.016),vec3(.8,.16,.03),smoothstep(.04,.4,k));
- c=mix(c,vec3(1.,.5,.1),smoothstep(.38,.72,k));
- c=mix(c,vec3(1.,.92,.68),smoothstep(.7,1.,k));
- gl_FragColor=vec4(c,1.);
+ float m=min(r.x,r.y),B=r.y/m;
+ vec2 p=(gl_FragCoord.xy*2.-r)/m;
+ float H=.25+.75*h;
+ /* heat shimmer above the fire */
+ p.x+=.006*h*sin(p.y*28.+t*7.)*smoothstep(-.4*B,.2*B,p.y);
+ float x=p.x,y=p.y;
+ float mt=-B+B*(.16+.44*exp(-x*x*1.3))+.05*(ns(vec2(x*7.,1.))-.5);
+ float top0=-B+B*.6;
+ vec2 gc=vec2(0.,top0);
+ float gd=length((p-gc)*vec2(.8,1.));
+ float L=H*(.35+.65*h)/(1.+5.*gd*gd);
+
+ /* back wall: soot-darkened firebrick lit by the fire */
+ vec2 q=vec2(x*3.4,y*7.)+vec2(0.,.3);
+ float row=floor(q.y);q.x+=mod(row,2.)*.5;
+ vec2 bi=floor(q),bf=fract(q);
+ float mort=smoothstep(0.,.06,bf.x)*smoothstep(1.,.94,bf.x)*smoothstep(0.,.1,bf.y)*smoothstep(1.,.9,bf.y);
+ float grime=fb(p*6.+bi*.3);
+ vec3 brick=vec3(.34,.13,.07)*(.55+.6*hs(bi))*(.6+.6*grime);
+ vec3 wall=mix(vec3(.02,.012,.01),brick,mort)*(1.-.45*bf.y*mort);
+ wall*=.06+2.6*L*vec3(1.,.62,.36);
+ wall*=1.-.6*smoothstep(-.1*B,B,y);
+ vec3 col=wall;
+
+ /* flames rising from the coal bed */
+ float fy=y-mt;
+ vec2 fq=vec2(x*3.,fy*2.1-t*1.7);
+ float fn=fb(fq+vec2(fb(fq*1.4-vec2(0.,t*.8)),0.));
+ float hgt=(.2+1.05*h)*(.45+.55*exp(-x*x*1.6));
+ float fl=clamp(1.-fy/(hgt*(.35+fn)),0.,1.);
+ fl=fl*fl*smoothstep(-.06,.05,fy)*(.2+.8*h);
+ col+=fire(fl*(.55+.7*fn))*1.2;
+
+ /* sparks */
+ float sp=0.;
+ for(int i=0;i<18;i++){
+  float fi=float(i),sd=hs(vec2(fi,3.1)),life=fract(t*(.18+.22*sd)+sd*7.);
+  vec2 s=vec2((sd-.5)*1.3+.1*sin(life*8.+fi*2.),top0-.15+life*B*1.5);
+  float d=length(p-s);
+  sp+=(.00035/(d*d+.00035))*(1.-life)*(1.-life);
+ }
+ col+=fire(sp)*h*1.4;
+
+ /* coal bed */
+ vec2 cp=vec2(x*5.,y*6.2);
+ vec2 i0=floor(cp),f0=fract(cp),id=i0;float d1=8.,d2=8.;
+ for(int yy=-1;yy<=1;yy++)for(int xx=-1;xx<=1;xx++){
+  vec2 g=vec2(float(xx),float(yy));vec2 o=.5+.4*sin(6.2831*h2(i0+g));
+  vec2 dv=g+o-f0;float dd=dot(dv,dv);
+  if(dd<d1){d2=d1;d1=dd;id=i0+g;}else if(dd<d2)d2=dd;
+ }
+ d1=sqrt(d1);d2=sqrt(d2);
+ float e=d2-d1,rnd=hs(id);
+ float depth=clamp((mt-y)/(.7*B),0.,1.);
+ float pulse=.5+.5*sin(t*(.5+rnd*1.2)+rnd*40.);
+ float tx=fb(cp*2.6+id*7.3);
+ float dome=1.-d1*1.25;
+ float crack=smoothstep(.13,0.,e);
+ float glowP=smoothstep(.42,.78,tx+.25*pulse-.15)*(.3+.7*rnd);
+ float em=H*((.35+.65*depth)*(crack*(.55+.45*pulse)+glowP*(.25+.75*h)*.8));
+ float ash=smoothstep(.5,.72,fb(cp*5.+id))*(1.-depth)*(1.-.7*h);
+ vec3 crust=mix(vec3(.045,.032,.028),vec3(.36,.33,.31),ash)*(.35+.65*clamp(dome,0.,1.));
+ crust*=.25+3.*L+.8*em;
+ vec3 coal=crust+fire(em*(.75+.5*dome));
+ float bed=smoothstep(0.,.02,mt-y);
+ col=mix(col,coal,bed);
+
+ /* extra graphics work that only heats the chip */
+ float b=0.;vec2 w=p*3.;
+ for(int i=0;i<4096;i++){if(i>=n)break;w=vec2(sin(w.y*1.1+t),cos(w.x*.9-t))*1.01+p*.003;b+=dot(w,w);}
+ col+=b*1e-12;
+
+ vec2 v=p/vec2(r.x/m,B);
+ col*=1.-.35*dot(v,v);
+ col=1.-exp(-col*1.25);
+ gl_FragColor=vec4(col,1.);
 }`;
 let U={};
 if(gl){
-  const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o};
+  const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o};
   const prog=gl.createProgram();
   gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));
   gl.linkProgram(prog);gl.useProgram(prog);
@@ -251,16 +325,16 @@ function size(){
 const sizer=new ResizeObserver(size);sizer.observe(cv);
 
 const slow=matchMedia('(prefers-reduced-motion: reduce)');
-let running=false,t0=0,endAt=0,heat=0,iters=0,last=0,ema=0,base=0,samples=[],tv=0,lastUi=0;
+/* graphics load: raise the work per pixel until the frame rate falls to about 60 fps, never below 50 */
+const GROW=17.5,BACK=20,CAP=4096;
+let running=false,t0=0,endAt=0,heat=0,iters=0,backAt=0,hold=0,last=0,ema=0,tv=0,lastUi=0;
 function frame(now){
   const dt=last?now-last:16.7;last=now;
-  if(!base){samples.push(dt);if(samples.length>40){samples.sort((a,b)=>a-b);base=samples[20]}}
-  ema=ema?ema*.9+dt*.1:dt;
-  const cap=running&&base?Math.round(2048*LV[level].gpu):0;
-  if(!cap)iters=0;
-  else if(ema>base*1.3)iters=Math.max(0,Math.floor(iters*.85)-4);
-  else if(ema<base*1.12)iters=Math.min(cap,iters+Math.max(2,Math.ceil(iters*.04)));
-  heat+=((running?1:0)-heat)*Math.min(1,dt/1500);
+  ema=ema?ema*.9+Math.min(dt,100)*.1:dt;
+  if(!running||!LV[cur].gpu){iters=0;backAt=0}
+  else if(ema>BACK){iters=Math.max(0,Math.floor(iters*.85)-4);hold=now+700;backAt=now}
+  else if(ema<GROW&&now>hold)iters=Math.min(CAP,Math.max(48,iters+Math.max(4,Math.ceil(iters*.07))));
+  heat+=((running?1:0)-heat)*Math.min(1,dt/3500);
   tv+=dt/1000*(slow.matches?.15:1)*(.35+heat*.9);
   if(gl){
     gl.viewport(0,0,cv.width,cv.height);
@@ -274,11 +348,12 @@ function frame(now){
 
 /* ---------- meters ---------- */
 function meters(){
-  const c=workers.length,g=Math.round(iters/2048*100);
-  $('mCpu').style.width=(running?c/CORES*100*(LV[level].duty):0)+'%';
+  const c=workers.length,now=performance.now(),maxed=iters>=CAP||(backAt&&now-backAt<5000);
+  $('mCpu').style.width=(running?c/CORES*100*(LV[cur].duty):0)+'%';
   $('tCpu').textContent=running?c+' of '+CORES+' cores':'Idle';
-  $('mGpu').style.width=(running?g:0)+'%';
-  $('tGpu').textContent=!running||!LV[level].gpu?(running?'Off':'Idle'):(g<1?'Ramping':g+'%');
+  const gpuOn=running&&LV[cur].gpu;
+  $('mGpu').style.width=(gpuOn?(maxed?100:Math.min(90,15+iters/6)):0)+'%';
+  $('tGpu').textContent=!gpuOn?(running?'Resting':'Idle'):(maxed?'Maxed · '+Math.round(1000/ema)+' fps':'Ramping up');
 }
 
 /* ---------- start / stop ---------- */
@@ -300,10 +375,12 @@ function tick(){
   if(endAt&&Date.now()>=endAt){stop('Turned off by timer');return}
   if(s===lastSec)return;lastSec=s;
   clock.textContent=fmt(el);
-  state.textContent=endAt?'Warming · off in '+fmt(endAt-Date.now()):'Warming';
+  pick();
+  const qs=cur!==level?'Quick Start · '+fmt(BOOST-el)+' left':'Warming';
+  state.textContent=endAt?qs+' · off in '+fmt(endAt-Date.now()):qs;
 }
 function start(){
-  running=true;t0=Date.now();endAt=mins?t0+mins*60000:0;lastSec=-1;
+  running=true;hold=0;backAt=0;iters=0;t0=Date.now();cur=boost?'max':level;endAt=mins?t0+mins*60000:0;lastSec=-1;
   startCPU();wake();
   go.textContent='Stop Warming';go.classList.add('on');state.textContent='Warming';
 }
@@ -315,7 +392,8 @@ function stop(msg){
   meters();
 }
 go.addEventListener('click',()=>running?stop():start());
-$('lvl').addEventListener('click',e=>{const v=e.target.dataset?.v;if(!v)return;level=v;paint();if(running)startCPU()});
+$('lvl').addEventListener('click',e=>{const v=e.target.dataset?.v;if(!v)return;level=v;paint();if(running){cur='';pick()}});
+$('boost').addEventListener('change',e=>{boost=e.target.checked;paint();if(running){cur='';pick()}});
 $('tm').addEventListener('click',e=>{const v=e.target.dataset?.v;if(v==null)return;mins=+v;paint();if(running)endAt=mins?t0+mins*60000:0});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake()});
 
